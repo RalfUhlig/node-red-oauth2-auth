@@ -282,4 +282,48 @@ describe("oauth2-auth node", function () {
       assert.strictEqual(msg.headers.Authorization, "Bearer REFRESHED");
     });
   });
+
+  describe("authorization status", function () {
+    it("reports the authorization of a node that is not deployed yet", async function () {
+      await helper.load(oauth2AuthNode, []);
+      const state = await startAuthorization();
+
+      const before = await helper.request().get("/oauth2-auth/status/" + NODE_ID).expect(200);
+      assert.deepStrictEqual(before.body, { auth_time: null });
+
+      tokenServer.respondWith(200, { access_token: "AUTH_ACCESS", refresh_token: "AUTH_REFRESH", expires_in: 7200 });
+      await helper.request().get("/oauth2-auth/callback").query({ code: "abc", state }).expect(200);
+
+      // Exactly auth_time: no other credentials may be exposed.
+      const after = await helper.request().get("/oauth2-auth/status/" + NODE_ID).expect(200);
+      assert.deepStrictEqual(after.body, { auth_time: getCredentials().auth_time });
+      assert.ok(after.body.auth_time > 0);
+    });
+
+    it("reports no authorization for an unknown node", async function () {
+      await helper.load(oauth2AuthNode, []);
+
+      const res = await helper.request().get("/oauth2-auth/status/unknown").expect(200);
+      assert.deepStrictEqual(res.body, { auth_time: null });
+    });
+
+    it("requires the permission to read credentials", async function () {
+      let auth, needsPermission;
+
+      function protectedNode(RED) {
+        auth = RED.auth;
+        needsPermission = auth.needsPermission;
+        auth.needsPermission = (permission) => (req, res) => res.status(401).send(permission);
+        return oauth2AuthNode(RED);
+      }
+
+      try {
+        await helper.load(protectedNode, flow, storedCredentials());
+        const res = await helper.request().get("/oauth2-auth/status/" + NODE_ID).expect(401);
+        assert.strictEqual(res.text, "credentials.read");
+      } finally {
+        auth.needsPermission = needsPermission;
+      }
+    });
+  });
 });

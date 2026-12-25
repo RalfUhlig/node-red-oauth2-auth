@@ -223,6 +223,15 @@ module.exports = function (RED) {
     res.redirect(authentication_url_obj.href);
   });
 
+  // Polled by the edit dialog after the authorization was started. Node-RED's own
+  // credentials endpoint returns nothing for nodes that are not deployed yet
+  // (since 4.1.20 / 5.0.12), so only the authorization time is provided here.
+  RED.httpAdmin.get('/oauth2-auth/status/:id', RED.auth.needsPermission('credentials.read'), function (req, res) {
+    const credentials = RED.nodes.getCredentials(req.params.id) || {};
+
+    res.json({ auth_time: credentials.auth_time || null });
+  });
+
   RED.httpAdmin.get('/oauth2-auth/callback', function (req, res) {
     if (req.query.error) {
       return res.send(RED._("oauth2auth.error.error", { error: escapeHtml(req.query.error), description: escapeHtml(req.query.error_description || "") }));
