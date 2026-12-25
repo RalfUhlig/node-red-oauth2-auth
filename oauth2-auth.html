@@ -106,7 +106,7 @@
       var id = this.id;
 
       function checkAuthorization() {
-        $.getJSON("credentials/oauth2-auth/"+id, function (data) {
+        $.getJSON("oauth2-auth/status/" + encodeURIComponent(id), function (data) {
           if (data.auth_time) {
             $("#node-input-auth_time").val(data.auth_time.toString());
             $("#authorized-message").show();
